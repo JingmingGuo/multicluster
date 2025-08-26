@@ -15,8 +15,10 @@ func TestParseRequest(t *testing.T) {
 	}{
 		// valid SRV request
 		{"_http._tcp.webs.mynamespace.svc.inter.webs.tests.", "http.tcp...webs.mynamespace.svc"},
-		// A request of endpoint
+		// A request of endpoint with format endpoint.clusterid.service.namespace.pod|svc.zone
 		{"1-2-3-4.cluster.webs.mynamespace.svc.inter.webs.tests.", "..1-2-3-4.cluster.webs.mynamespace.svc"},
+		// A request of endpoint with format endpoint.service.namespace.pod|svc.clusterid.zone
+		{"1-2-3-4.webs.mynamespace.svc.clusterid.inter.webs.tests.", "..1-2-3-4.clusterid.webs.mynamespace.svc"},
 		// bare zone
 		{"inter.webs.tests.", "......"},
 		// bare svc type
@@ -24,7 +26,7 @@ func TestParseRequest(t *testing.T) {
 		// bare pod type
 		{"pod.inter.webs.tests.", "......"},
 		// SRV request with empty segments
-		{"..webs.mynamespace.svc.inter.webs.tests.", "...webs.mynamespace.svc"},
+		{"..webs.mynamespace.svc.inter.webs.tests.", "....webs.mynamespace.svc"},
 	}
 	for i, tc := range tests {
 		m := new(dns.Msg)

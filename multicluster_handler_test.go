@@ -103,12 +103,12 @@ var dnsTestCases = []test.Case{
 			test.A("172-0-0-2.clusterid.hdls1.testns.svc.cluster.local.	5	IN	A	172.0.0.2"),
 		},
 	},
-	// A Endpoint ip
+	// An Endpoint ip
 	{
-		Qname: "172-0-0-3.clusterid.hdls1.testns.svc.cluster.local.", Qtype: dns.TypeA,
+		Qname: "172-0-0-3.hdls1.testns.svc.clusterid.cluster.local.", Qtype: dns.TypeA,
 		Rcode: dns.RcodeSuccess,
 		Answer: []dns.RR{
-			test.A("172-0-0-3.clusterid.hdls1.testns.svc.cluster.local.	5	IN	A	172.0.0.3"),
+			test.A("172-0-0-3.hdls1.testns.svc.clusterid.cluster.local.	5	IN	A	172.0.0.3"),
 		},
 	},
 	// An Endpoint by name
@@ -118,6 +118,15 @@ var dnsTestCases = []test.Case{
 		Answer: []dns.RR{
 			test.A("dup-name.clusterid.hdls1.testns.svc.cluster.local.	5	IN	A	172.0.0.4"),
 			test.A("dup-name.clusterid.hdls1.testns.svc.cluster.local.	5	IN	A	172.0.0.5"),
+		},
+	},
+	// An Endpoint by name
+	{
+		Qname: "dup-name.hdls1.testns.svc.clusterid.cluster.local.", Qtype: dns.TypeA,
+		Rcode: dns.RcodeSuccess,
+		Answer: []dns.RR{
+			test.A("dup-name.hdls1.testns.svc.clusterid.cluster.local.	5	IN	A	172.0.0.4"),
+			test.A("dup-name.hdls1.testns.svc.clusterid.cluster.local.	5	IN	A	172.0.0.5"),
 		},
 	},
 	// Querying endpoints from a specific clusters it not allowed without specifying the hostname

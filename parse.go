@@ -31,7 +31,8 @@ type recordRequest struct {
 func parseRequest(name, zone string) (r recordRequest, err error) {
 	// 3 Possible cases:
 	// 1. _port._protocol.service.namespace.pod|svc.zone
-	// 2. (endpoint): endpoint.clusterid.service.namespace.pod|svc.zone
+	// 2. (endpoint): endpoint.clusterid.service.namespace.pod|svc.zone or
+	//                endpoint.service.namespace.pod|svc.clusterid.zone
 	// 3. (service): service.namespace.pod|svc.zone
 
 	base, _ := dnsutil.TrimZone(name, zone)
@@ -39,11 +40,16 @@ func parseRequest(name, zone string) (r recordRequest, err error) {
 	if base == "" || base == Svc || base == Pod {
 		return r, nil
 	}
+	base, clusterID, err := splitClusterID(base)
+	if err != nil {
+		return r, err
+	}
 	segs := dns.SplitDomainName(base)
 
 	// start at the right and fill out recordRequest with the bits we find, so we look for
 	// pod|svc.namespace.service and then either
 	// * endpoint.cluster
+	// * endpoint
 	// *_protocol._port
 
 	last := len(segs) - 1
@@ -68,18 +74,25 @@ func parseRequest(name, zone string) (r recordRequest, err error) {
 	r.service = segs[last]
 	last--
 	if last < 0 {
+		if clusterID != "" {
+			// Querying endpoints from a specific clusters it not allowed without specifying the hostname.
+			return r, errInvalidRequest
+		}
 		return r, nil
 	}
 
-	// Because of ambiguity we check the labels left: 1: endpoint and cluster. 2: port and protocol.
-	// Anything else is a query that is too long to answer and can safely be delegated to return an nxdomain.
+	// Because of ambiguity we check the labels left: 1: endpoint and cluster. 2. endpoint. 3: port and protocol.
+	// Anything else is a query that is too long to answer and can safely be delegated to return a nxdomain.
 
-	if last != 1 { // there must be exactly two labels remaining
+	if last > 1 { // there must be either one or two labels remaining
 		return r, errInvalidRequest
 	}
 
 	// TODO unable to distinguish between endpoint+cluster vs protocol+port queries
-	if strings.HasPrefix(segs[last], "_") { // if label starts with underscore, it must be port and protocol
+	if last == 0 { // if there is only one label left, it must be endpoint
+		r.endpoint = stripUnderscore(segs[last])
+		r.cluster = clusterID
+	} else if strings.HasPrefix(segs[last], "_") { // if label starts with underscore, it must be port and protocol
 		r.port = stripUnderscore(segs[last-1])
 		r.protocol = stripUnderscore(segs[last])
 	} else {
@@ -112,4 +125,41 @@ func (r recordRequest) String() string {
 	s += "." + r.namespace
 	s += "." + r.podOrSvc
 	return s
+}
+
+// stripDots removes prefix or suffix dots from a string.
+func stripDots(s string) string {
+	if len(s) == 0 {
+		return s
+	}
+	if s[0] == '.' {
+		s = s[1:]
+	}
+	if s[len(s)-1] == '.' {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+// splitClusterID splits a domain string by "pod" or "svc" and returns base and clusterID.
+func splitClusterID(domain string) (base, clusterID string, err error) {
+	var key string
+	domain = stripDots(domain)
+	if strings.Contains(domain, Pod) {
+		key = Pod
+	} else if strings.Contains(domain, Svc) {
+		key = Svc
+	} else {
+		return "", "", errInvalidRequest
+	}
+
+	idx := strings.LastIndex(domain, key)
+	if idx == -1 {
+		return "", "", errInvalidRequest
+	}
+
+	base = domain[:idx+len(key)]
+	clusterID = domain[idx+len(key):]
+
+	return stripDots(base), stripDots(clusterID), nil
 }
